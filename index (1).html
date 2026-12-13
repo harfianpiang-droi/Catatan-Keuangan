@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f766e">
+<title>Catatan Keuangan</title>
+<style>
+  :root{--bg:#f4f6f5;--card:#fff;--text:#14211f;--muted:#647471;--line:#dde5e3;--brand:#0f766e;--in:#15803d;--out:#be123c;--move:#1d4ed8}
+  @media (prefers-color-scheme:dark){:root{--bg:#0e1514;--card:#17211f;--text:#e8efed;--muted:#97a8a5;--line:#2a3836;--brand:#0f766e;--in:#4ade80;--out:#fb7185;--move:#93c5fd}}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.4;padding:16px}
+  main{max-width:920px;margin:0 auto;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+  header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}
+  h1{font-size:1.25rem}
+  h2{font-size:.95rem;margin-bottom:10px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .kpis{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .kpis .card{padding:12px 14px;min-width:0}
+  .kpis .wide{grid-column:1/-1}
+  .kpis small{color:var(--muted);display:block}
+  .kpis strong{font-size:1.15rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  @media (min-width:760px){
+    main{grid-template-columns:1.1fr 1fr;align-items:start}
+    .kpis{grid-template-columns:repeat(3,1fr)}
+    .kpis .wide{grid-column:auto}
+  }
+  label{display:block;font-size:.8rem;color:var(--muted);margin:12px 0 4px}
+  input,select{width:100%;min-width:0;font:inherit;font-size:16px;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 12px;min-height:46px}
+  input:focus,select:focus,button:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+  #nominal{font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums}
+  .tipe{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .tipe button{font:inherit;font-size:.85rem;padding:10px 4px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--text);cursor:pointer}
+  .tipe button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+  .btn{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 16px;background:var(--brand);color:#fff;cursor:pointer;min-height:46px}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  .btn:disabled{opacity:.6;cursor:wait}
+  #simpan{width:100%;margin-top:16px;display:flex;justify-content:center;align-items:center;gap:8px}
+  .spin{width:16px;height:16px;border:2px solid #ffffff70;border-top-color:#fff;border-radius:50%;animation:putar .7s linear infinite}
+  @keyframes putar{to{transform:rotate(360deg)}}
+  ul{list-style:none}
+  li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+  li div{min-width:0;overflow-wrap:anywhere}
+  li small{display:block;color:var(--muted)}
+  li b{white-space:nowrap;font-variant-numeric:tabular-nums}
+  .Pemasukan{color:var(--in)}.Pengeluaran{color:var(--out)}.Transfer{color:var(--move)}
+  #status{font-size:.8rem;color:var(--muted);margin-top:8px}
+  #toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:420px;margin:0 auto;padding:14px 16px;border-radius:12px;color:#fff;background:#166534;box-shadow:0 8px 24px #0004;z-index:5}
+  #toast.gagal{background:#9f1239}
+  [hidden]{display:none!important}
+  dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--text);padding:18px;width:min(92vw,420px);margin:auto}
+  dialog::backdrop{background:#0008}
+  .baris{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Catatan Keuangan</h1>
+    <button class="btn ghost" id="bukaSetting" type="button">Pengaturan</button>
+  </header>
+
+  <section class="kpis" aria-label="Ringkasan bulan ini">
+    <div class="card"><small>Pemasukan bulan ini</small><strong class="Pemasukan" id="kIn">–</strong></div>
+    <div class="card"><small>Pengeluaran bulan ini</small><strong class="Pengeluaran" id="kOut">–</strong></div>
+    <div class="card wide"><small>Sisa cashflow</small><strong id="kNet">–</strong></div>
+  </section>
+
+  <form class="card" id="form" novalidate>
+    <h2>Catat transaksi</h2>
+    <div class="tipe" role="group" aria-label="Tipe transaksi">
+      <button type="button" data-tipe="Pengeluaran" aria-pressed="true">Pengeluaran</button>
+      <button type="button" data-tipe="Pemasukan" aria-pressed="false">Pemasukan</button>
+      <button type="button" data-tipe="Transfer" aria-pressed="false">Transfer / Tabung</button>
+    </div>
+    <label for="nominal">Nominal (Rp)</label>
+    <input id="nominal" inputmode="numeric" autocomplete="off" placeholder="0">
+    <label for="kategori">Kategori</label>
+    <select id="kategori"></select>
+    <label for="akun" id="labelAkun">Metode pembayaran / sumber akun</label>
+    <select id="akun"></select>
+    <div id="boxTujuan" hidden>
+      <label for="akunTujuan">Akun tujuan</label>
+      <select id="akunTujuan"></select>
+    </div>
+    <label for="tanggal">Tanggal</label>
+    <input id="tanggal" type="date">
+    <label for="catatan">Catatan (opsional)</label>
+    <input id="catatan" maxlength="200" placeholder="cth: makan siang">
+    <button class="btn" id="simpan" type="submit"><span class="spin" hidden></span><span id="teksSimpan">Simpan</span></button>
+  </form>
+
+  <section class="card">
+    <h2>5 transaksi terakhir</h2>
+    <ul id="daftar"><li><div><small>Belum ada data.</small></div></li></ul>
+    <p id="status" aria-live="polite">Belum terhubung.</p>
+    <button class="btn ghost" id="muat" type="button" style="margin-top:8px">Muat ulang</button>
+  </section>
+</main>
+
+<dialog id="setting">
+  <h2>Hubungkan ke Google Sheets</h2>
+  <label for="sUrl">URL Web App (berakhiran /exec)</label>
+  <input id="sUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+  <label for="sToken">PIN / token (sama dengan API_TOKEN)</label>
+  <input id="sToken" type="password" autocomplete="off">
+  <div class="baris">
+    <button class="btn ghost" type="button" id="tutup">Tutup</button>
+    <button class="btn" type="button" id="simpanSetting">Hubungkan</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status" hidden></div>
+
+<script>
+// Opsional: isi URL di sini. Jika kosong, isi lewat tombol Pengaturan.
+const DEFAULT_URL = '';
+
+const $ = id => document.getElementById(id);
+const rupiah = n => (n < 0 ? '-' : '') + 'Rp' + Math.abs(n).toLocaleString('id-ID');
+const store = {
+  get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }
+};
+let cfg = { url: store.get('url') || DEFAULT_URL, token: store.get('token') };
+let tipe = 'Pengeluaran';
+let pendingId = '';   // dipakai ulang saat kirim ulang, supaya tidak tercatat dobel
+let sibuk = false;
+let versi = 0;        // abaikan balasan lama yang datang terlambat
+
+// Daftar awal; diganti isi tab Master_Data setelah terhubung
+let master = {
+  kategori: {
+    Pemasukan: ['Gaji', 'Bonus', 'Freelance', 'Pemasukan Lain'],
+    Pengeluaran: ['Makanan & Minuman', 'Transportasi', 'Kopi/Jajan', 'Tagihan', 'Belanja', 'Kesehatan', 'Hiburan', 'Pengeluaran Lain'],
+    Transfer: ['Tabungan/Investasi', 'Dana Darurat', 'Tarik Tunai', 'Top Up E-Wallet']
+  },
+  akun: ['Cash', 'QRIS/E-Wallet', 'Rekening Bank', 'Tabungan', 'Investasi']
+};
+
+function hariIni() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function isiSelect(el, list) {
+  const lama = el.value;
+  el.replaceChildren(...list.map(v => new Option(v, v)));
+  if (list.includes(lama)) el.value = lama;
+}
+
+function renderPilihan() {
+  isiSelect($('kategori'), master.kategori[tipe]);
+  isiSelect($('akun'), master.akun);
+  isiSelect($('akunTujuan'), master.akun);
+  $('boxTujuan').hidden = tipe !== 'Transfer';
+  $('labelAkun').textContent = tipe === 'Pemasukan' ? 'Masuk ke akun'
+    : tipe === 'Transfer' ? 'Dari akun' : 'Metode pembayaran / sumber akun';
+}
+
+function render(data) {
+  master = data.master;
+  renderPilihan();
+  $('kIn').textContent = rupiah(data.pemasukan);
+  $('kOut').textContent = rupiah(data.pengeluaran);
+  $('kNet').textContent = rupiah(data.cashflow);
+  $('kNet').className = data.cashflow < 0 ? 'Pengeluaran' : 'Pemasukan';
+
+  const items = data.terakhir.map(t => {
+    const li = document.createElement('li');
+    const kiri = document.createElement('div');
+    const judul = document.createElement('span');
+    const info = document.createElement('small');
+    const nilai = document.createElement('b');
+    judul.textContent = t.kategori;
+    const akun = t.akunTujuan ? t.akun + ' → ' + t.akunTujuan : t.akun;
+    info.textContent = [t.tanggal.split('-').reverse().join('/'), akun, t.catatan].filter(Boolean).join(' · ');
+    nilai.className = t.tipe;
+    nilai.textContent = (t.tipe === 'Pemasukan' ? '+' : t.tipe === 'Pengeluaran' ? '-' : '') + rupiah(t.nominal);
+    kiri.append(judul, info);
+    li.append(kiri, nilai);
+    return li;
+  });
+  if (items.length) $('daftar').replaceChildren(...items);
+  else $('daftar').innerHTML = '<li><div><small>Belum ada transaksi.</small></div></li>';
+  $('status').textContent = 'Tersinkron pukul ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+}
+
+async function api(options, query = '') {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
+  try {
+    const res = await fetch(cfg.url + query, { ...options, signal: ctrl.signal });
+    const teks = await res.text();
+    let json;
+    try { json = JSON.parse(teks); }
+    catch { throw new Error('Balasan bukan data. Cek URL /exec dan akses deploy "Anyone".'); }
+    if (!json.ok) throw new Error(json.error || 'Permintaan gagal.');
+    return json;
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('Waktu habis. Cek koneksi internet.');
+    if (e instanceof TypeError) throw new Error('Tidak bisa terhubung. Cek internet, URL, dan akses deploy.');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function muatData(tampilkanGagal = true) {
+  if (!cfg.url || sibuk) return;
+  const v = ++versi;
+  $('status').textContent = 'Memuat data…';
+  try {
+    const json = await api({}, '?token=' + encodeURIComponent(cfg.token) + '&t=' + Date.now());
+    if (v === versi) render(json.data);
+  } catch (e) {
+    if (v !== versi) return;
+    $('status').textContent = 'Gagal memuat data.';
+    if (tampilkanGagal) toast(e.message, true);
+  }
+}
+
+let toastTimer;
+function toast(pesan, gagal = false) {
+  const t = $('toast');
+  t.textContent = pesan;
+  t.className = gagal ? 'gagal' : '';
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.hidden = true, gagal ? 6000 : 3000);
+}
+
+function setSibuk(ya) {
+  sibuk = ya;
+  $('simpan').disabled = ya;
+  document.querySelector('.spin').hidden = !ya;
+  $('teksSimpan').textContent = ya ? 'Menyimpan…' : 'Simpan';
+}
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (sibuk) return;
+  if (!cfg.url) { bukaSetting(); return; }
+  const nominal = Number($('nominal').value.replace(/\D/g, ''));
+  if (!nominal) return toast('Isi nominal dulu.', true);
+  if (!$('tanggal').value) return toast('Isi tanggal dulu.', true);
+  if (tipe === 'Transfer' && $('akun').value === $('akunTujuan').value)
+    return toast('Akun sumber dan tujuan harus berbeda.', true);
+
+  pendingId = pendingId || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  const body = {
+    token: cfg.token, id: pendingId, tipe, nominal,
+    tanggal: $('tanggal').value, kategori: $('kategori').value, akun: $('akun').value,
+    akunTujuan: tipe === 'Transfer' ? $('akunTujuan').value : '',
+    catatan: $('catatan').value.trim()
+  };
+  setSibuk(true);
+  const v = ++versi;
+  // Kunci form selama mengirim
+  const fields = [...$('form').querySelectorAll('input,select,.tipe button')];
+  fields.forEach(f => f.disabled = true);
+  try {
+    // text/plain menghindari preflight CORS yang tidak didukung Apps Script
+    const json = await api({ method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    pendingId = '';
+    $('nominal').value = '';
+    $('catatan').value = '';
+    if (v === versi) render(json.data);
+    toast(json.duplicate ? 'Sudah tersimpan sebelumnya.' : 'Tersimpan: ' + rupiah(nominal));
+  } catch (err) {
+    toast('Gagal menyimpan. ' + err.message, true);
+  } finally {
+    fields.forEach(f => f.disabled = false);
+    setSibuk(false);
+  }
+});
+
+$('form').addEventListener('input', () => pendingId = '');
+
+$('nominal').addEventListener('input', e => {
+  const el = e.target;
+  const digitSebelum = el.value.slice(0, el.selectionStart).replace(/\D/g, '').length;
+  const angka = el.value.replace(/\D/g, '').slice(0, 13);
+  el.value = angka ? Number(angka).toLocaleString('id-ID') : '';
+  // jaga posisi kursor setelah titik ribuan disisipkan
+  let pos = 0, n = 0;
+  while (pos < el.value.length && n < digitSebelum) if (/\d/.test(el.value[pos++])) n++;
+  el.setSelectionRange(pos, pos);
+});
+
+document.querySelectorAll('.tipe button').forEach(b => b.addEventListener('click', () => {
+  tipe = b.dataset.tipe;
+  pendingId = '';
+  document.querySelectorAll('.tipe button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  renderPilihan();
+}));
+
+function bukaSetting() {
+  $('sUrl').value = cfg.url;
+  $('sToken').value = cfg.token;
+  $('setting').showModal();
+}
+$('bukaSetting').addEventListener('click', bukaSetting);
+$('tutup').addEventListener('click', () => $('setting').close());
+$('simpanSetting').addEventListener('click', () => {
+  const url = $('sUrl').value.trim();
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) return alert('URL harus dari script.google.com dan berakhiran /exec');
+  cfg = { url, token: $('sToken').value.trim() };
+  store.set('url', cfg.url);
+  store.set('token', cfg.token);
+  $('setting').close();
+  muatData();
+});
+
+$('muat').addEventListener('click', () => cfg.url ? muatData() : bukaSetting());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) muatData(false); });
+setInterval(() => { if (!document.hidden) muatData(false); }, 60000);
+
+$('tanggal').value = hariIni();
+renderPilihan();
+muatData();
+</script>
+</body>
+</html>
